@@ -1,0 +1,15 @@
+.DS_Store
+# *.diff
+# config.h
+*.bak
+tmp*
+.aider*
+notes.md
+task_plan.md
+*.orig
+SG_*
+
+
+/build/
+/.dmenu-build.*/
+/dmenu-*.tar.gz
