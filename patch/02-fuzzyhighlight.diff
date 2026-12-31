@@ -64,43 +64,65 @@ diff --git a/dmenu.c b/dmenu.c
  
  struct item {
  	char *text;
-@@ -132,9 +134,49 @@
+@@ -38,4 +40,6 @@
+ static char text[BUFSIZ] = "";
++static char **tokv;
++static int tokc;
+ static char *embed;
+ static int bh, mw, mh;
+ static int inputw = 0, promptw;
+@@ -132,9 +136,64 @@
  	return NULL;
  }
  
 +static void
++drawhighlight(struct item *item, char *start, size_t len, int x, int y, int visible)
++{
++	int indent, width;
++	char saved = *start;
++
++	*start = '\0';
++	indent = drw_fontset_getwidth(drw, item->text);
++	*start = saved;
++	if (indent >= visible)
++		return;
++
++	saved = start[len];
++	start[len] = '\0';
++	width = drw_fontset_getwidth(drw, start);
++	if (width > 0 && width <= visible - indent)
++		drw_text(drw, x + lrpad / 2 + indent, y, width, bh, 0, start, 0);
++	start[len] = saved;
++}
++
++static void
 +drawhighlights(struct item *item, int x, int y, int maxw)
 +{
-+	int indent, clen, qlen;
-+	char c, *highlight, *query;
++	int i, clen, qlen, visible = maxw - lrpad / 2;
++	char *highlight, *query;
 +
-+	if (!(strlen(item->text) && strlen(text)))
++	if (!*item->text || !*text || visible <= 0)
 +		return;
++	/* Leave the original ellipsis untouched when the item is truncated. */
++	if (drw_fontset_getwidth_clamp(drw, item->text, visible + 1) > (unsigned int)visible)
++		visible -= (int)drw_fontset_getwidth(drw, "...");
 +
 +	drw_setscheme(drw, scheme[item == sel
 +	                   ? SchemeSelHighlight
 +	                   : SchemeNormHighlight]);
++	if (!fuzzy) {
++		for (i = 0; i < tokc; i++) {
++			highlight = fstrstr(item->text, tokv[i]);
++			if (highlight)
++				drawhighlight(item, highlight, strlen(tokv[i]), x, y, visible);
++		}
++		return;
++	}
 +	for (highlight = item->text, query = text; *highlight && *query;) {
 +		clen = utf8len(highlight);
 +		qlen = utf8len(query);
 +		if (clen == qlen && !fstrncmp(highlight, query, clen)) {
-+			/* get indentation */
-+			c = *highlight;
-+			*highlight = '\0';
-+			indent = TEXTW(item->text);
-+			*highlight = c;
-+
-+			/* highlight character */
-+			c = highlight[clen];
-+			highlight[clen] = '\0';
-+			drw_text(
-+				drw,
-+				x + indent - (lrpad / 2.),
-+				y,
-+				MIN(maxw - indent, TEXTW(highlight) - lrpad),
-+				bh, 0, highlight, 0
-+			);
-+			highlight[clen] = c;
++			drawhighlight(item, highlight, clen, x, y, visible);
 +			query += qlen;
 +		}
 +		highlight += clen;
@@ -114,7 +136,7 @@ diff --git a/dmenu.c b/dmenu.c
  	if (item == sel)
  		drw_setscheme(drw, scheme[SchemeSel]);
  	else if (item->out)
-@@ -142,7 +184,9 @@
+@@ -142,7 +201,9 @@
  	else
  		drw_setscheme(drw, scheme[SchemeNorm]);
  
@@ -125,7 +147,27 @@ diff --git a/dmenu.c b/dmenu.c
  }
  
  static void
-@@ -826,7 +870,8 @@
+@@ -343,9 +404,10 @@ match(void)
+-	static char **tokv = NULL;
+-	static int tokn = 0;
+-
+-	char buf[sizeof text], *s;
+-	int i, tokc = 0;
+-	size_t len, textsize;
+-	struct item *item, *lprefix, *lsubstr, *prefixend, *substrend;
+-
+-	strcpy(buf, text);
++	/* Keep the tokens valid until the next match, including during drawing. */
++	static char buf[sizeof text];
++	static int tokn = 0;
++	char *s;
++	int i;
++	size_t len, textsize;
++	struct item *item, *lprefix, *lsubstr, *prefixend, *substrend;
++
++	tokc = 0;
++	strcpy(buf, text);
+@@ -826,7 +888,8 @@
  usage(void)
  {
  	die("usage: dmenu [-bFfiv] [-l lines] [-p prompt] [-fn font] [-m monitor]\n"
@@ -135,7 +177,7 @@ diff --git a/dmenu.c b/dmenu.c
  }
  
  int
-@@ -868,6 +913,14 @@
+@@ -868,6 +931,14 @@
  			colors[SchemeSel][ColBg] = argv[++i];
  		else if (!strcmp(argv[i], "-sf"))  /* selected foreground color */
  			colors[SchemeSel][ColFg] = argv[++i];
